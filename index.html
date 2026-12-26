@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15191c">
+  <meta name="description" content="Comparte tu pantalla y mándala directo al Chromecast.">
+  <title>Mira</title>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1" async></script>
+
+  <style>
+    :root {
+      --bg: #15191c;
+      --surface: #1d2327;
+      --surface-2: #242b30;
+      --border: rgba(233, 232, 224, 0.14);
+      --border-strong: rgba(233, 232, 224, 0.28);
+      --ink: #e9e8e0;
+      --ink-muted: #9aa19f;
+      --amber: #e0bd4a;
+      --amber-hover: #eccb5c;
+      --teal: #58a6a6;
+      --teal-hover: #69b8b8;
+      --coral: #bd5040;
+      --coral-hover: #cf5c4b;
+      --radius: 10px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+
+    button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    .hidden { display: none !important; }
+
+    .room {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      background: var(--bg);
+    }
+
+    .room-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      flex-wrap: wrap;
+    }
+
+    .wordmark-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .wordmark {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .wordmark-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--amber);
+      display: inline-block;
+    }
+
+    .room-badge {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .room-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+      flex-shrink: 0;
+    }
+
+    .status-dot.live {
+      background: var(--coral);
+      box-shadow: 0 0 0 4px rgba(189, 80, 64, 0.22);
+      animation: pulse-dot 1.6s ease-in-out infinite;
+    }
+
+    .status-dot.casting {
+      background: var(--teal);
+      box-shadow: 0 0 0 4px rgba(88, 166, 166, 0.24);
+      animation: pulse-dot 1.6s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.22); opacity: 0.72; }
+    }
+
+    .stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: #0d1012;
+      min-height: 280px;
+      overflow: hidden;
+    }
+
+    .stage-frame {
+      position: relative;
+      width: 100%;
+      max-width: 1280px;
+      aspect-ratio: 16 / 9;
+      max-height: calc(100vh - 160px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+
+    .testcard { width: 100%; height: 100%; display: block; }
+    .tc-brand { font-family: var(--font-sans); font-weight: 900; font-size: 98px; fill: #e9e8e0; text-anchor: middle; letter-spacing: 0.14em; }
+    .tc-headline { font-family: var(--font-mono); font-weight: 800; font-size: 108px; fill: #e9e8e0; text-anchor: middle; letter-spacing: 0.08em; }
+    .tc-footer { font-family: var(--font-sans); font-weight: 900; font-size: 62px; fill: #15191c; text-anchor: middle; letter-spacing: 0.18em; }
+    .tc-bar { animation: bar-breathe 4.2s ease-in-out infinite; }
+
+    @keyframes bar-breathe {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.1); }
+    }
+
+    .stage-media { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 12px 22px;
+      border-radius: var(--radius);
+      font-size: 0.95rem;
+      font-weight: 700;
+      transition: background 0.15s ease, transform 0.08s ease, border-color 0.15s ease;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn svg { width: 19px; height: 19px; flex-shrink: 0; }
+    .btn-primary { background: var(--amber); color: #15191c; }
+    .btn-primary:hover { background: var(--amber-hover); }
+    .btn-danger { background: var(--coral); color: #fff; }
+    .btn-danger:hover { background: var(--coral-hover); }
+    .btn-dark { background: var(--surface-2); border-color: var(--border-strong); color: var(--ink); }
+    .btn-dark:hover { background: #2d363c; }
+    .btn-cast-active { background: var(--teal); color: #0e1416; }
+    .btn-cast-active:hover { background: var(--teal-hover); }
+
+    .toast-container {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      max-width: calc(100vw - 32px);
+    }
+
+    .toast {
+      background: #22292e;
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      animation: toast-in 0.18s ease-out;
+      text-align: center;
+    }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 560px) {
+      .stage { padding: 12px; }
+      .controls { padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); gap: 10px; }
+      .btn { width: 100%; padding: 12px 16px; font-size: 0.92rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="room">
+    <header class="room-top">
+      <div class="wordmark-group">
+        <span class="wordmark"><span class="wordmark-dot"></span>Mira</span>
+        <span id="roomBadge" class="room-badge">SALA: ------</span>
+      </div>
+      <p class="room-status" role="status">
+        <span id="statusDot" class="status-dot"></span>
+        <span id="statusText">Nadie comparte todavía</span>
+      </p>
+    </header>
+
+    <div class="stage">
+      <div class="stage-frame">
+        <svg id="testcardSvg" class="testcard" viewBox="0 0 1600 900" role="img" aria-label="MIRA. SIN SEÑAL">
+          <defs>
+            <pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse">
+              <path d="M100 0H0V100" fill="none" stroke="#e9e8e0" stroke-width="4"></path>
+            </pattern>
+            <clipPath id="disc">
+              <circle cx="800" cy="450" r="410"></circle>
+            </clipPath>
+          </defs>
+          <rect width="1600" height="900" fill="#737c7c"></rect>
+          <rect width="1600" height="900" fill="url(#grid)"></rect>
+          <g fill="#58a6a6">
+            <rect x="100" y="200" width="100" height="500"></rect>
+            <rect x="1400" y="200" width="100" height="500" fill="#bd5040"></rect>
+          </g>
+          <g clip-path="url(#disc)">
+            <rect x="380" y="40" width="840" height="820" fill="#e9e8e0"></rect>
+            <rect x="380" y="40" width="840" height="150" fill="#15191c"></rect>
+            <text x="800" y="158" class="tc-brand">MIRA</text>
+            <rect class="tc-bar" x="380" y="190" width="121" height="210" fill="#e9e8e0" style="animation-delay: 0ms;"></rect>
+            <rect class="tc-bar" x="500" y="190" width="121" height="210" fill="#e0bd4a" style="animation-delay: 70ms;"></rect>
+            <rect class="tc-bar" x="620" y="190" width="121" height="210" fill="#58a6a6" style="animation-delay: 140ms;"></rect>
+            <rect class="tc-bar" x="740" y="190" width="121" height="210" fill="#64a067" style="animation-delay: 210ms;"></rect>
+            <rect class="tc-bar" x="860" y="190" width="121" height="210" fill="#a85a7c" style="animation-delay: 280ms;"></rect>
+            <rect class="tc-bar" x="980" y="190" width="121" height="210" fill="#bd5040" style="animation-delay: 350ms;"></rect>
+            <rect class="tc-bar" x="1100" y="190" width="121" height="210" fill="#3b5a96" style="animation-delay: 420ms;"></rect>
+            <rect x="380" y="400" width="840" height="190" fill="#15191c"></rect>
+            <text x="800" y="544" class="tc-headline">EN VIVO</text>
+            <rect x="380" y="590" width="141" height="80" fill="#15191c"></rect>
+            <rect x="520" y="590" width="141" height="80" fill="#3a4144"></rect>
+            <rect x="660" y="590" width="141" height="80" fill="#687073"></rect>
+            <rect x="800" y="590" width="141" height="80" fill="#9aa19f"></rect>
+            <rect x="940" y="590" width="141" height="80" fill="#c9cdc8"></rect>
+            <rect x="1080" y="590" width="141" height="80" fill="#e9e8e0"></rect>
+            <rect x="380" y="670" width="840" height="190" fill="#e0bd4a"></rect>
+            <text x="800" y="745" class="tc-footer">SIN SEÑAL</text>
+          </g>
+          <circle cx="800" cy="450" r="410" fill="none" stroke="#e9e8e0" stroke-width="8"></circle>
+        </svg>
+
+        <video id="screenVideo" class="stage-media hidden" autoplay playsinline muted></video>
+      </div>
+    </div>
+
+    <footer class="controls">
+      <button id="shareBtn" class="btn btn-primary" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3"></path><path d="M8 21h8"></path><path d="M12 17v4"></path><path d="m17 8 5-5"></path><path d="M17 3h5v5"></path></svg>
+        <span id="shareLabel">Compartir pantalla</span>
+      </button>
+
+      <button id="castBtn" class="btn btn-dark" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"></path><line x1="2" x2="2.01" y1="20" y2="20"></line></svg>
+        <span id="castLabel">Mandar a la tele</span>
+      </button>
+
+      <button id="copyBtn" class="btn btn-dark" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+        <span>Copiar enlace</span>
+      </button>
+    </footer>
+  </main>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const isViewerMode = urlParams.has("room");
+      const roomCode = (urlParams.get("room") || generateCode()).toUpperCase();
+      const PEER_PREFIX = "mira-tv-room-";
+
+      const PEER_CONFIG = {
+        config: {
+          iceServers: [
+            { urls: "stun:stun.l.google.com:19302" },
+            { urls: "stun:stun1.l.google.com:19302" }
+          ]
+        }
+      };
+
+      const state = {
+        isSharing: false,
+        isReceiving: false,
+        castState: "disconnected",
+        screenStream: null,
+        peer: null,
+        viewerPeerIds: new Set(),
+        activeCalls: new Map(),
+        castContextReady: false,
+        presentationConn: null
+      };
+
+      const el = {
+        roomBadge: document.getElementById("roomBadge"),
+        statusDot: document.getElementById("statusDot"),
+        statusText: document.getElementById("statusText"),
+        testcardSvg: document.getElementById("testcardSvg"),
+        screenVideo: document.getElementById("screenVideo"),
+        shareBtn: document.getElementById("shareBtn"),
+        shareLabel: document.getElementById("shareLabel"),
+        castBtn: document.getElementById("castBtn"),
+        castLabel: document.getElementById("castLabel"),
+        copyBtn: document.getElementById("copyBtn"),
+        toastContainer: document.getElementById("toastContainer")
+      };
+
+      function generateCode(len = 6) {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let out = "";
+        for (let i = 0; i < len; i++) {
+          out += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return out;
+      }
+
+      function getViewerUrl() {
+        const url = new URL(window.location.href);
+        url.searchParams.set("room", roomCode);
+        return url.toString();
+      }
+
+      function showToast(message, duration = 4500) {
+        const node = document.createElement("div");
+        node.className = "toast";
+        node.textContent = message;
+        el.toastContainer.appendChild(node);
+        setTimeout(() => {
+          node.style.transition = "opacity 0.2s ease, transform 0.2s ease";
+          node.style.opacity = "0";
+          node.style.transform = "translateY(6px)";
+          setTimeout(() => node.remove(), 220);
+        }, duration);
+      }
+
+      function renderUI() {
+        el.roomBadge.textContent = `SALA: ${roomCode}`;
+        const showVideo = state.isSharing || state.isReceiving;
+        el.testcardSvg.classList.toggle("hidden", showVideo);
+        el.screenVideo.classList.toggle("hidden", !showVideo);
+
+        el.statusDot.className = "status-dot";
+        if (state.castState === "connected") {
+          el.statusDot.classList.add("casting");
+          el.statusText.textContent = "Transmitiendo en TV";
+        } else if (state.castState === "connecting") {
+          el.statusDot.classList.add("casting");
+          el.statusText.textContent = "Conectando con la tele...";
+        } else if (state.isSharing) {
+          el.statusDot.classList.add("live");
+          el.statusText.textContent = "Compartiendo tu pantalla";
+        } else if (state.isReceiving) {
+          el.statusDot.classList.add("live");
+          el.statusText.textContent = "Recibiendo en vivo";
+        } else {
+          el.statusText.textContent = isViewerMode
+            ? "Esperando señal del emisor..."
+            : "Nadie comparte todavía";
+        }
+
+        if (state.isSharing) {
+          el.shareBtn.className = "btn btn-danger";
+          el.shareLabel.textContent = "Dejar de compartir pantalla";
+        } else {
+          el.shareBtn.className = "btn btn-primary";
+          el.shareLabel.textContent = "Compartir pantalla";
+        }
+
+        if (state.castState === "connected") {
+          el.castBtn.className = "btn btn-cast-active";
+          el.castLabel.textContent = "Transmitiendo en TV";
+          el.castBtn.setAttribute("aria-pressed", "true");
+        } else if (state.castState === "connecting") {
+          el.castBtn.className = "btn btn-cast-active";
+          el.castLabel.textContent = "Conectando...";
+          el.castBtn.setAttribute("aria-pressed", "false");
+        } else {
+          el.castBtn.className = "btn btn-dark";
+          el.castLabel.textContent = "Mandar a la tele";
+          el.castBtn.setAttribute("aria-pressed", "false");
+        }
+
+        if (isViewerMode) {
+          el.shareBtn.classList.add("hidden");
+          el.castBtn.classList.add("hidden");
+          el.copyBtn.classList.add("hidden");
+        }
+      }
+
+      function callViewer(viewerPeerId) {
+        if (!state.peer || !state.screenStream) return;
+        const existing = state.activeCalls.get(viewerPeerId);
+        if (existing) {
+          try { existing.close(); } catch {}
+        }
+        const call = state.peer.call(viewerPeerId, state.screenStream);
+        if (call) {
+          state.activeCalls.set(viewerPeerId, call);
+          call.on("close", () => state.activeCalls.delete(viewerPeerId));
+          call.on("error", () => state.activeCalls.delete(viewerPeerId));
+        }
+      }
+
+      function initHostPeer() {
+        if (typeof Peer === "undefined") return;
+        try {
+          const peer = new Peer(PEER_PREFIX + roomCode, PEER_CONFIG);
+          state.peer = peer;
+
+          peer.on("connection", conn => {
+            state.viewerPeerIds.add(conn.peer);
+            conn.on("data", data => {
+              if (data === "request-stream" && state.screenStream) {
+                callViewer(conn.peer);
+              }
+            });
+            conn.on("close", () => state.viewerPeerIds.delete(conn.peer));
+          });
+
+          peer.on("error", err => {
+            if (err && err.type === "unavailable-id") {
+              showToast("Esta sala ya está en uso. Recargá para generar una nueva.");
+            }
+          });
+        } catch {}
+      }
+
+      function initViewerPeer() {
+        if (typeof Peer === "undefined") return;
+        try {
+          const peer = new Peer(PEER_CONFIG);
+          state.peer = peer;
+
+          peer.on("open", () => {
+            const conn = peer.connect(PEER_PREFIX + roomCode);
+            conn.on("open", () => conn.send("request-stream"));
+          });
+
+          peer.on("call", call => {
+            call.answer();
+            call.on("stream", remoteStream => {
+              state.isReceiving = true;
+              el.screenVideo.srcObject = remoteStream;
+              el.screenVideo.muted = true;
+              el.screenVideo.play().catch(() => {});
+              renderUI();
+            });
+            call.on("close", () => {
+              state.isReceiving = false;
+              el.screenVideo.srcObject = null;
+              renderUI();
+            });
+          });
+        } catch {}
+      }
+
+      async function startScreenShare() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          showToast("Tu navegador no permite compartir pantalla (¿estás en HTTPS o localhost?).");
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({
+            video: {
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              frameRate: { ideal: 30, max: 60 }
+            },
+            audio: true
+          });
+
+          state.screenStream = stream;
+          state.isSharing = true;
+
+          el.screenVideo.srcObject = stream;
+          el.screenVideo.muted = true;
+          await el.screenVideo.play().catch(() => {});
+
+          state.viewerPeerIds.forEach(viewerId => callViewer(viewerId));
+
+          const videoTrack = stream.getVideoTracks()[0];
+          if (videoTrack) {
+            videoTrack.addEventListener("ended", () => stopScreenShare(), { once: true });
+          }
+
+          renderUI();
+        } catch (err) {
+          if (err && err.name !== "NotAllowedError") {
+            showToast("No se pudo iniciar la captura de pantalla.");
+          }
+        }
+      }
+
+      function stopScreenShare() {
+        if (state.screenStream) {
+          state.screenStream.getTracks().forEach(t => {
+            try { t.stop(); } catch {}
+          });
+          state.screenStream = null;
+        }
+        state.activeCalls.forEach(call => {
+          try { call.close(); } catch {}
+        });
+        state.activeCalls.clear();
+        el.screenVideo.srcObject = null;
+        state.isSharing = false;
+        renderUI();
+      }
+
+      window.__onGCastApiAvailable = function (isAvailable) {
+        if (!isAvailable || typeof cast === "undefined" || !cast.framework) return;
+        try {
+          const context = cast.framework.CastContext.getInstance();
+          context.setOptions({
+            receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+            autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED
+          });
+          state.castContextReady = true;
+
+          context.addEventListener(
+            cast.framework.CastContextEventType.CAST_STATE_CHANGED,
+            event => {
+              if (event.castState === cast.framework.CastState.CONNECTED) {
+                state.castState = "connected";
+              } else if (event.castState === cast.framework.CastState.CONNECTING) {
+                state.castState = "connecting";
+              } else {
+                state.castState = "disconnected";
+              }
+              renderUI();
+            }
+          );
+        } catch {}
+      };
+
+      async function castToTV() {
+        const viewerUrl = getViewerUrl();
+
+        if (state.presentationConn) {
+          state.presentationConn.terminate();
+          state.presentationConn = null;
+          state.castState = "disconnected";
+          renderUI();
+          return;
+        }
+
+        if (state.castContextReady && typeof cast !== "undefined" && cast.framework) {
+          try {
+            await cast.framework.
